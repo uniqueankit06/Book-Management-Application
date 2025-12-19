@@ -3,6 +3,11 @@ const http = require('http');
 const socketIo = require('socket.io');
 const cors = require('cors');
 const { v4: uuidv4 } = require('uuid');
+const dotenv = require('dotenv');
+const { connectDB, closeDB } = require('./db');
+const { getAllBooks, getBookById, addBook, updateBook, deleteBook } = require('./books');
+
+dotenv.config();
 
 const app = express();
 const server = http.createServer(app);
@@ -23,36 +28,19 @@ app.use(cors({
 }));
 app.use(express.json());
 
-// In-memory book storage (replace with database in production)
-let books = [
-  {
-    id: uuidv4(),
-    title: "The Great Gatsby",
-    author: "F. Scott Fitzgerald",
-    isbn: "978-0-7432-7356-5",
-    publishedYear: 1925,
-    genre: "Fiction",
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString()
-  },
-  {
-    id: uuidv4(),
-    title: "To Kill a Mockingbird",
-    author: "Harper Lee",
-    isbn: "978-0-06-112008-4",
-    publishedYear: 1960,
-    genre: "Fiction",
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString()
-  }
-];
+
 
 // Socket.IO connection handling
-io.on('connection', (socket) => {
+io.on('connection', async (socket) => {
   console.log(`Client connected: ${socket.id}`);
   
-  // Send current books to newly connected client
-  socket.emit('initialBooks', books);
+  try {
+    const books = await getAllBooks();
+    socket.emit('initialBooks', books);
+  } catch (error) {
+    console.error('Error fetching books for initial connection:', error);
+    socket.emit('error', { message: 'Failed to fetch books' });
+  }
   
   // Handle client disconnect
   socket.on('disconnect', () => {
@@ -60,41 +48,64 @@ io.on('connection', (socket) => {
   });
   
   // Handle custom events from client (optional)
-  socket.on('requestBooks', () => {
-    socket.emit('initialBooks', books);
+  socket.on('requestBooks', async () => {
+    try {
+      const books = await getAllBooks();
+      socket.emit('initialBooks', books);
+    } catch (error) {
+      console.error('Error fetching books:', error);
+      socket.emit('error', { message: 'Failed to fetch books' });
+    }
   });
 });
 
 // API Routes
 
 // Get all books
-app.get('/api/books', (req, res) => {
-  res.json({
-    success: true,
-    data: books,
-    count: books.length
-  });
+app.get('/api/books', async (req, res) => {
+  try {
+    const books = await getAllBooks();
+    res.json({
+      success: true,
+      data: books,
+      count: books.length
+    });
+  } catch (error) {
+    console.error('Error fetching books:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Internal server error'
+    });
+  }
 });
 
 // Get single book by ID
-app.get('/api/books/:id', (req, res) => {
-  const book = books.find(b => b.id === req.params.id);
-  
-  if (!book) {
-    return res.status(404).json({
+app.get('/api/books/:id', async (req, res) => {
+  try {
+    const book = await getBookById(req.params.id);
+    
+    if (!book) {
+      return res.status(404).json({
+        success: false,
+        message: 'Book not found'
+      });
+    }
+    
+    res.json({
+      success: true,
+      data: book
+    });
+  } catch (error) {
+    console.error('Error fetching book:', error);
+    res.status(500).json({
       success: false,
-      message: 'Book not found'
+      message: 'Internal server error'
     });
   }
-  
-  res.json({
-    success: true,
-    data: book
-  });
 });
 
 // Add new book
-app.post('/api/books', (req, res) => {
+app.post('/api/books', async (req, res) => {
   try {
     const { title, author, isbn, publishedYear, genre } = req.body;
     
@@ -106,26 +117,7 @@ app.post('/api/books', (req, res) => {
       });
     }
     
-    // Check if ISBN already exists
-    if (isbn && books.some(book => book.isbn === isbn)) {
-      return res.status(400).json({
-        success: false,
-        message: 'Book with this ISBN already exists'
-      });
-    }
-    
-    const newBook = {
-      id: uuidv4(),
-      title,
-      author,
-      isbn: isbn || '',
-      publishedYear: publishedYear || null,
-      genre: genre || '',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString()
-    };
-    
-    books.push(newBook);
+    const newBook = await addBook({ title, author, isbn, publishedYear, genre });
     
     // Emit real-time event to all connected clients
     io.emit('bookAdded', {
@@ -144,25 +136,18 @@ app.post('/api/books', (req, res) => {
     
   } catch (error) {
     console.error('Error adding book:', error);
-    res.status(500).json({
+    const statusCode = error.message === 'Book with this ISBN already exists' ? 400 : 500;
+    const message = error.message || 'Internal server error';
+    res.status(statusCode).json({
       success: false,
-      message: 'Internal server error'
+      message
     });
   }
 });
 
 // Update book
-app.put('/api/books/:id', (req, res) => {
+app.put('/api/books/:id', async (req, res) => {
   try {
-    const bookIndex = books.findIndex(b => b.id === req.params.id);
-    
-    if (bookIndex === -1) {
-      return res.status(404).json({
-        success: false,
-        message: 'Book not found'
-      });
-    }
-    
     const { title, author, isbn, publishedYear, genre } = req.body;
     
     // Basic validation
@@ -173,28 +158,7 @@ app.put('/api/books/:id', (req, res) => {
       });
     }
     
-    // Check if ISBN already exists (excluding current book)
-    if (isbn && books.some(book => book.isbn === isbn && book.id !== req.params.id)) {
-      return res.status(400).json({
-        success: false,
-        message: 'Book with this ISBN already exists'
-      });
-    }
-    
-    const oldBook = { ...books[bookIndex] };
-    
-    // Update book
-    books[bookIndex] = {
-      ...books[bookIndex],
-      title,
-      author,
-      isbn: isbn || '',
-      publishedYear: publishedYear || null,
-      genre: genre || '',
-      updatedAt: new Date().toISOString()
-    };
-    
-    const updatedBook = books[bookIndex];
+    const { updatedBook, oldBook } = await updateBook(req.params.id, { title, author, isbn, publishedYear, genre });
     
     // Emit real-time event to all connected clients
     io.emit('bookUpdated', {
@@ -214,27 +178,19 @@ app.put('/api/books/:id', (req, res) => {
     
   } catch (error) {
     console.error('Error updating book:', error);
-    res.status(500).json({
+    const statusCode = error.message === 'Book not found' ? 404 : error.message === 'Book with this ISBN already exists' ? 400 : 500;
+    const message = error.message || 'Internal server error';
+    res.status(statusCode).json({
       success: false,
-      message: 'Internal server error'
+      message
     });
   }
 });
 
 // Delete book
-app.delete('/api/books/:id', (req, res) => {
+app.delete('/api/books/:id', async (req, res) => {
   try {
-    const bookIndex = books.findIndex(b => b.id === req.params.id);
-    
-    if (bookIndex === -1) {
-      return res.status(404).json({
-        success: false,
-        message: 'Book not found'
-      });
-    }
-    
-    const deletedBook = books[bookIndex];
-    books.splice(bookIndex, 1);
+    const deletedBook = await deleteBook(req.params.id);
     
     // Emit real-time event to all connected clients
     io.emit('bookDeleted', {
@@ -253,9 +209,11 @@ app.delete('/api/books/:id', (req, res) => {
     
   } catch (error) {
     console.error('Error deleting book:', error);
-    res.status(500).json({
+    const statusCode = error.message === 'Book not found' ? 404 : 500;
+    const message = error.message || 'Internal server error';
+    res.status(statusCode).json({
       success: false,
-      message: 'Internal server error'
+      message
     });
   }
 });
@@ -288,16 +246,29 @@ app.use('*', (req, res) => {
 });
 
 const PORT = process.env.PORT || 5000;
+const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://localhost:27017/books-app';
 
-server.listen(PORT, () => {
-  console.log(`🚀 Server running on port ${PORT}`);
-  console.log(`📚 Book Management API available at http://localhost:${PORT}/api`);
-  console.log(`🔌 Socket.IO server ready for real-time connections`);
-});
+const startServer = async () => {
+  try {
+    await connectDB(MONGODB_URI);
+    
+    server.listen(PORT, () => {
+      console.log(`🚀 Server running on port ${PORT}`);
+      console.log(`📚 Book Management API available at http://localhost:${PORT}/api`);
+      console.log(`🔌 Socket.IO server ready for real-time connections`);
+    });
+  } catch (error) {
+    console.error('Failed to start server:', error);
+    process.exit(1);
+  }
+};
+
+startServer();
 
 // Graceful shutdown
-process.on('SIGTERM', () => {
+process.on('SIGTERM', async () => {
   console.log('SIGTERM received, shutting down gracefully');
+  await closeDB();
   server.close(() => {
     console.log('Process terminated');
   });

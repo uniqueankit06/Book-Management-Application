@@ -58,7 +58,7 @@ code {
 
 .connection-status.connected {
   background-color: rgba(76, 175, 80, 0.2);
-  color: #2e7d32;
+  color: #44ff00;
   border: 1px solid rgba(76, 175, 80, 0.3);
 }
 
@@ -81,7 +81,7 @@ code {
 }
 
 .status-dot.connected {
-  background-color: #4caf50;
+  background-color: #44ff00;
 }
 
 .status-dot.disconnected {

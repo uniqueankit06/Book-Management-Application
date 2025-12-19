@@ -128,14 +128,14 @@ function App() {
     
     // Add book to list if not already present
     setBooks(prevBooks => {
-      const exists = prevBooks.some(b => b.id === book.id);
+      const exists = prevBooks.some(b => b._id === book._id);
       if (exists) return prevBooks;
       
       return [book, ...prevBooks];
     });
     
     // Mark as recently added for visual feedback
-    setRecentlyAddedBooks(prev => new Set([...prev, book.id]));
+    setRecentlyAddedBooks(prev => new Set([...prev, book._id]));
     
     // Show notification
     setNotification({
@@ -149,7 +149,7 @@ function App() {
     setTimeout(() => {
       setRecentlyAddedBooks(prev => {
         const newSet = new Set(prev);
-        newSet.delete(book.id);
+        newSet.delete(book._id);
         return newSet;
       });
     }, 3000);
@@ -163,11 +163,11 @@ function App() {
     
     // Update book in list
     setBooks(prevBooks => 
-      prevBooks.map(b => b.id === book.id ? book : b)
+      prevBooks.map(b => b._id === book._id ? book : b)
     );
     
     // Mark as recently updated for visual feedback
-    setRecentlyUpdatedBooks(prev => new Set([...prev, book.id]));
+    setRecentlyUpdatedBooks(prev => new Set([...prev, book._id]));
     
     // Show notification
     setNotification({
@@ -181,7 +181,7 @@ function App() {
     setTimeout(() => {
       setRecentlyUpdatedBooks(prev => {
         const newSet = new Set(prev);
-        newSet.delete(book.id);
+        newSet.delete(book._id);
         return newSet;
       });
     }, 3000);
@@ -194,18 +194,18 @@ function App() {
     const { book, message } = data;
     
     // Remove book from list
-    setBooks(prevBooks => prevBooks.filter(b => b.id !== book.id));
+    setBooks(prevBooks => prevBooks.filter(b => b._id !== book._id));
     
     // Clear from recent sets
     setRecentlyAddedBooks(prev => {
       const newSet = new Set(prev);
-      newSet.delete(book.id);
+      newSet.delete(book._id);
       return newSet;
     });
     
     setRecentlyUpdatedBooks(prev => {
       const newSet = new Set(prev);
-      newSet.delete(book.id);
+      newSet.delete(book._id);
       return newSet;
     });
     
@@ -334,12 +334,12 @@ function App() {
               ) : (
                 books.map(book => (
                   <BookCard
-                    key={book.id}
+                    key={book._id}
                     book={book}
                     onEdit={handleEditBook}
                     onDelete={handleDeleteBook}
-                    isNew={recentlyAddedBooks.has(book.id)}
-                    isUpdated={recentlyUpdatedBooks.has(book.id)}
+                    isNew={recentlyAddedBooks.has(book._id)}
+                    isUpdated={recentlyUpdatedBooks.has(book._id)}
                   />
                 ))
               )}

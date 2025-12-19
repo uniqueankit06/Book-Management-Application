@@ -100,7 +100,7 @@ const BookForm = ({ editingBook, onBookSaved, onCancel }) => {
       let result;
       if (editingBook) {
         // Update existing book
-        result = await apiService.updateBook(editingBook.id, bookData);
+        result = await apiService.updateBook(editingBook._id, bookData);
         console.log('✅ Book updated successfully:', result);
       } else {
         // Add new book

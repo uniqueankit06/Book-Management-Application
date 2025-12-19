@@ -13,12 +13,12 @@ const BookCard = ({ book, onEdit, onDelete, isNew, isUpdated }) => {
     setIsDeleting(true);
 
     try {
-      await apiService.deleteBook(book.id);
+      await apiService.deleteBook(book._id);
       console.log('✅ Book deleted successfully:', book.title);
       
       // Notify parent component
       if (onDelete) {
-        onDelete(book.id);
+        onDelete(book._id);
       }
     } catch (error) {
       console.error('❌ Error deleting book:', error);

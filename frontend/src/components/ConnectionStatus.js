@@ -41,8 +41,8 @@ const ConnectionStatus = ({ isConnected, isConnecting, socketId, onReconnect }) 
       
       {isConnected && (
         <div style={{ 
-          fontSize: '0.8rem', 
-          color: '#666', 
+          fontSize: '1rem', 
+          color: '#ff0000ff', 
           marginTop: '0.5rem',
           textAlign: 'center'
         }}>
